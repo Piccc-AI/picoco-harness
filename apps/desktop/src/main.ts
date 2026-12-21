@@ -8,7 +8,8 @@ import { isDesktopUpdateChannel } from './settings-file.ts'
 import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import { access, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   app,
@@ -50,7 +51,7 @@ import { pruneCrashReports, RendererConsoleTail, writeCrashReport, type CrashRep
 import { OperationJournal } from './operation-journal.ts'
 import { runOperationReportJob, type OperationReportJobResult } from './operation-report-job.ts'
 import { openWelcomeWindow } from './welcome-window.ts'
-import { WELCOME_IPC, needsWelcome, type WelcomeNotice } from './welcome-api.ts'
+import { WELCOME_IPC, type WelcomeNotice } from './welcome-api.ts'
 import { connectDesktopWelcome, type DesktopWelcomeBackend } from './welcome-backend.ts'
 import { DesktopUpdateJournal } from './update-journal.ts'
 import { DesktopUpdatePreparationError } from './update-error.ts'
@@ -76,6 +77,14 @@ import { DesktopBackgroundNotice } from './background-notice.ts'
 let focusPrimaryWindow = (): void => {}
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
 let shuttingDown = false
+const picocoHome = process.env.PICOCO_HOME?.trim() || process.env.DSH_HOME?.trim() || join(homedir(), '.picoco-harness')
+process.env.PICOCO_HOME = picocoHome
+process.env.DSH_HOME = picocoHome
+process.env.PICOCO_DEEP_LINK_ENABLED = '1'
+app.setName('Picoco Harness')
+if (process.platform === 'win32') app.setAppUserModelId('cn.picccai.picoco-harness')
+let forwardPicocoDeepLink = (_url: string): void => {}
+const pendingPicocoDeepLinks: string[] = process.argv.filter(arg => typeof arg === 'string' && arg.startsWith('picoco://'))
 /**
  * Set by quit entries that must not ask: crash recovery exit and restart, and the
  * development restart command. The installer handoff has its own before-quit branch.
@@ -479,8 +488,11 @@ async function main(): Promise<void> {
   // Copy comes from the same locale as the update prompts so the dialog
   // chrome and its content never mix languages.
   const showAbout = async (): Promise<void> => {
+    const picocoVersion = typeof manifest === 'object' && manifest !== null && 'picocoVersion' in manifest && typeof manifest.picocoVersion === 'string'
+      ? manifest.picocoVersion
+      : '0.1.0'
     await ordinaryMessageBox({ type: 'info', title: locale.messages.aboutMenu, message: locale.messages.aboutProduct,
-      detail: formatDesktopMessage(locale.messages.aboutVersion, { version: app.getVersion() }),
+      detail: formatDesktopMessage(locale.messages.aboutVersion, { version: app.getVersion(), picocoVersion }),
       buttons: [locale.messages.updateAcknowledge], cancelId: 0 })
   }
   const commandManager = new DesktopCommandManager({
@@ -511,7 +523,6 @@ async function main(): Promise<void> {
   let openedAttempt: string | undefined
   let returnedAttempt: string | undefined
   let pendingWelcomeNotice: WelcomeNotice | undefined
-  let previousAccountStatus: string | undefined
   const assertProductSender = (event: IpcMainInvokeEvent): BrowserWindow => {
     assertDesktopSender(event, ['app'])
     if (mainWindow === undefined || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents
@@ -571,6 +582,8 @@ async function main(): Promise<void> {
         const cookie = ready.authenticationCookie
         hostCookie = cookie
         hostUrl = ready.url
+        const flushDeepLinks = pendingPicocoDeepLinks.splice(0)
+        for (const deepLink of flushDeepLinks) forwardPicocoDeepLink(deepLink)
         void removeLegacyHostCookies(session.defaultSession.cookies, ready.url)
           .catch((error: unknown) => { console.error('desktop: legacy Host cookie cleanup failed', error) })
         if (ready.injections === undefined) throw new Error('Desktop Host did not provide boot injections')
@@ -593,34 +606,11 @@ async function main(): Promise<void> {
             focusPrimaryWindow()
           }
           if (state.status === 'credential-stored' && attempt?.phase === 'succeeded' && welcomeWindow !== undefined) void enterWorkspace({ activate: false }).catch(() => undefined)
-          if (previousAccountStatus === 'credential-stored' && state.status === 'signed-out') {
-            void readWelcomeState().then(async (value) => {
-              if (needsWelcome(value) && !quitting) {
-                if (enteredWorkspace) {
-                  enteredWorkspace = false
-                  refreshApplicationMenu()
-                }
-                await showWelcome()
-                if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.webContents.send(WELCOME_IPC.state, state)
-              }
-              return undefined
-            }).catch(() => undefined)
-          }
-          previousAccountStatus = state.status
+          // Picoco Harness owns sign-in via @picoco/dsh-account; never reopen DeepSeek's welcome window.
         }, () => {
           // The stream reconnects; a transport failure does not change account state.
         }, () => {
-          void readWelcomeState().then(async (value) => {
-            if (!needsWelcome(value) || quitting) return
-            pendingWelcomeNotice = 'session-expired'
-            if (enteredWorkspace) {
-              enteredWorkspace = false
-              refreshApplicationMenu()
-            }
-            await showWelcome()
-            const state = await accountBackend.state()
-            if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.webContents.send(WELCOME_IPC.state, state)
-          }).catch(() => undefined)
+          // Picoco Harness owns sign-in via @picoco/dsh-account; ignore DeepSeek session-expiry redirects.
         }, (enabled) => { analyticsEnabled = enabled })
       },
       stop: async () => {
@@ -1243,12 +1233,15 @@ async function main(): Promise<void> {
 
   const applicationIconPath = development ? join(app.getAppPath(), 'resources', 'icon-windows.png')
     : join(process.resourcesPath, 'icon.png')
+  const picocoProductVersion = typeof manifest === 'object' && manifest !== null && 'picocoVersion' in manifest && typeof manifest.picocoVersion === 'string'
+    ? manifest.picocoVersion
+    : '0.1.0'
   app.setAboutPanelOptions({
-    applicationName: 'DeepSeek Harness',
-    applicationVersion: app.getVersion(),
+    applicationName: 'Picoco Harness',
+    applicationVersion: `v${picocoProductVersion} (DSH ${app.getVersion()})`,
     // The release has no separate build number; omit Electron's bundle version.
     version: '',
-    copyright: '',
+    copyright: 'Built on DeepSeek Harness, compatible with DSH plugins.',
     iconPath: applicationIconPath,
   })
   // A custom application menu replaces Electron's default menu, so macOS needs
@@ -1562,13 +1555,8 @@ async function main(): Promise<void> {
     writeDesktopLocaleCache(app.getPath('userData'), locale.id)
     windowsLanguage = locale.id
     refreshApplicationMenu()
-    if (!enteredWorkspace && needsWelcome({ loggedIn: state.loggedIn, hasApiKey: state.hasApiKey })) {
-      // A later login must retain its own activation policy instead of replaying startup focus.
-      raiseAfterUpdate = false
-      await showWelcome()
-    } else {
-      await enterWorkspace()
-    }
+    // Picoco Harness bypasses DSH official login popup; @picoco/dsh-account handles login in-app.
+    await enterWorkspace()
   }
   focusPrimaryWindow = () => {
     if (quitting) return
@@ -1586,9 +1574,32 @@ async function main(): Promise<void> {
     window.focus()
   }
 
-  if (app.isPackaged || process.env.DSH_DESKTOP_DEV_APP === '1') app.setAsDefaultProtocolClient('dsh')
+  forwardPicocoDeepLink = (url: string): void => {
+    if (!url.startsWith('picoco://')) return
+    if (hostUrl === undefined) {
+      pendingPicocoDeepLinks.push(url)
+      return
+    }
+    void fetch(new URL('/picoco/auth/deep-link', hostUrl), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+    }).catch((error: unknown) => {
+      console.warn('picoco deep link forward failed:', error)
+    })
+    focusPrimaryWindow()
+  }
+  if (app.isPackaged || process.env.DSH_DESKTOP_DEV_APP === '1') {
+    app.setAsDefaultProtocolClient('dsh')
+    if (process.defaultApp && process.argv.length >= 2) {
+      app.setAsDefaultProtocolClient('picoco', process.execPath, [resolve(process.argv[1] as string)])
+    } else {
+      app.setAsDefaultProtocolClient('picoco')
+    }
+  }
   app.on('open-url', (event, url) => {
     event.preventDefault()
+    if (url.startsWith('picoco://')) { forwardPicocoDeepLink(url); return }
     if (url === 'dsh://open' || url === 'dsh://open/') focusPrimaryWindow()
   })
 
@@ -1705,7 +1716,12 @@ async function main(): Promise<void> {
   publishUpdate(updateState)
 }
 
-const ownsDesktopInstance = claimDesktopSingleInstance(app, () => { focusPrimaryWindow() })
+const ownsDesktopInstance = claimDesktopSingleInstance(app, (argv) => {
+  for (const arg of argv ?? []) {
+    if (arg.startsWith('picoco://')) forwardPicocoDeepLink(arg)
+  }
+  focusPrimaryWindow()
+})
 
 if (ownsDesktopInstance) void app.whenReady().then(main).catch(async (error: unknown) => {
   const message = error instanceof Error ? error.message : String(error)

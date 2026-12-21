@@ -1,0 +1,3 @@
+- insert:
+    - id: picoco-studio
+      name: '@picoco/dsh-studio'

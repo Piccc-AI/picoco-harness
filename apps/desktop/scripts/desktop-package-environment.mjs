@@ -29,8 +29,11 @@ const AMBIENT_RELEASE_SETTING = /^(?:DSH_DESKTOP_(?:APP_ID|AUTO_UPDATE_ENV|MANDA
 export function localUnsignedPackageEnvironment(environment = process.env) {
   return {
     ...Object.fromEntries(Object.entries(environment).filter(([name]) => !AMBIENT_RELEASE_SETTING.test(name))),
-    DSH_DESKTOP_APP_ID: 'com.deepseek.harness',
+    DSH_DESKTOP_APP_ID: environment.DSH_DESKTOP_APP_ID?.trim() || 'cn.picccai.picoco-harness',
     DSH_DESKTOP_UNSIGNED: '1',
+    ...(environment.DSH_DESKTOP_NPM_REGISTRY?.trim() ? { DSH_DESKTOP_NPM_REGISTRY: environment.DSH_DESKTOP_NPM_REGISTRY.trim() } : {}),
+    PICOCO_RUNTIME_VARIANT: environment.PICOCO_RUNTIME_VARIANT?.trim() || 'slim',
+    PICOCO_PRODUCT_VERSION: environment.PICOCO_PRODUCT_VERSION?.trim() || '0.1.0',
   }
 }
 
@@ -133,7 +136,7 @@ export function validateDesktopPackageEnvironment(environment, target, options =
     }
     return
   }
-  if (target.platform !== 'darwin' || !options.unsigned) resolveDesktopPolicyEnvironment(environment)
+  if (!options.unsigned) resolveDesktopPolicyEnvironment(environment)
   if (target.platform === 'darwin') resolveMacOSPackageSettings(environment)
   else resolveWindowsPackageSettings(environment)
   if (options.unsigned) return

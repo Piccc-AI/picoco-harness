@@ -127,6 +127,7 @@ export abstract class ReleaseFamily {
     const seen = new Set<string>()
     for (const manifestPath of manifestPaths) {
       const normalized = manifestPath.replaceAll('\\', '/')
+      if (normalized.startsWith('packages/picoco/')) continue
       const manifest = readManifest(resolve(root, manifestPath))
       if (manifest.private === true) continue
       const name = requireString(manifest, 'name', normalized)

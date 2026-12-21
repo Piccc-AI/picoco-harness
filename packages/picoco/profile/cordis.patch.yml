@@ -1,0 +1,52 @@
+# Picoco Harness top-level profile patch layer.
+# Applied after dsh-base, dsh-web-app, and dsh-desktop-host.
+
+- insert:
+    - id: picoco-account
+      name: '@picoco/dsh-account'
+
+    - id: picoco-llm
+      name: '@picoco/dsh-llm'
+
+    - id: picoco-web-tools
+      name: '@picoco/dsh-web-tools'
+
+    - id: picoco-studio
+      name: '@picoco/dsh-studio'
+
+# Default to Piccc AI 8折 DeepSeek V4.1 Flash
+- id: agent-default-model
+  config:
+    provider: picoco-deepseek
+    model: deepseek-v4.1-flash
+
+# Default web search & fetch to Piccc AI unified /v1/tools/*
+- id: web
+  config:
+    searchProvider: picoco-search
+    fetchProvider: picoco-fetch
+
+# Disable upstream telemetry and official DeepSeek-only cloud/auth surfaces
+- id: session-telemetry-otel
+  disabled: true
+
+- id: desktop-product-telemetry
+  disabled: true
+
+- id: product-analytics
+  disabled: true
+
+- id: remote-config
+  disabled: true
+
+- id: llm-deepseek-account
+  disabled: true
+
+- id: ui-settings-account
+  disabled: true
+
+- id: ui-account-notifications
+  disabled: true
+
+- id: ui-brand-official
+  disabled: true

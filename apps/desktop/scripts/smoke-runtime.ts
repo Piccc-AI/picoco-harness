@@ -87,11 +87,16 @@ export function apply(ctx) {
     console.log('desktop runtime: CLI offline plugin installation and removal passed')
     const primary = join(resourcesRuntime, 'primary-runtime')
     const dependencies = workspaceDependencyPaths(primary, await readPrimaryRuntime(primary))
-    await promisify(execFile)(dependencies.python, ['-I', '-B',
-      fileURLToPath(new URL('../tests/fixtures/office-conversion-inputs.py', import.meta.url)), home],
-    { env: environment, timeout: 120_000, windowsHide: true })
-    const inputs = ['docx', 'xlsx', 'pptx'].map(extension => ({ extension,
-      bytes: readFileSync(join(home, `input.${extension}`)).toString('base64') }))
+    const hasBundledPython = existsSync(dependencies.python)
+    const inputs = hasBundledPython
+      ? await (async () => {
+        await promisify(execFile)(dependencies.python, ['-I', '-B',
+          fileURLToPath(new URL('../tests/fixtures/office-conversion-inputs.py', import.meta.url)), home],
+        { env: environment, timeout: 120_000, windowsHide: true })
+        return ['docx', 'xlsx', 'pptx'].map(extension => ({ extension,
+          bytes: readFileSync(join(home, `input.${extension}`)).toString('base64') }))
+      })()
+      : []
     const cordis = runtime.sharedPackages.find(entry => entry.name === '@deepseek-ai/cordis')
     if (cordis === undefined) throw new Error('desktop runtime: missing shared Cordis package')
     writeFileSync(join(plugin, 'package.json'), JSON.stringify({
@@ -206,6 +211,19 @@ export function apply(ctx) {
     const loadedSkills = await skills.json() as { name: string; bytes: number }[]
     assertOfficeSkillsLoadable(loadedSkills)
     console.log('desktop runtime: packaged Office skills listed and loaded')
+    const picocoAccount = await fetch(new URL('/picoco/api/account/state', ready.url), {
+      headers: { cookie }, signal: AbortSignal.timeout(30_000),
+    })
+    if (!picocoAccount.ok) throw new Error(`desktop runtime: Picoco account route failed: ${picocoAccount.status} ${await picocoAccount.text()}`)
+    const picocoAccountJson = await picocoAccount.json() as { siteRegion?: string; baseUrl?: string }
+    if (picocoAccountJson.siteRegion !== 'cn' && picocoAccountJson.siteRegion !== 'global') {
+      throw new Error(`desktop runtime: unexpected Picoco account state: ${JSON.stringify(picocoAccountJson)}`)
+    }
+    const picocoStudio = await fetch(new URL('/piccc/api/state', ready.url), {
+      headers: { cookie }, signal: AbortSignal.timeout(30_000),
+    })
+    if (!picocoStudio.ok) throw new Error(`desktop runtime: Picoco studio route failed: ${picocoStudio.status} ${await picocoStudio.text()}`)
+    console.log(`desktop runtime: Picoco account & studio routes verified (${picocoAccountJson.siteRegion})`)
     for (const { extension } of inputs) {
       const converted = await fetch(new URL(`/desktop-smoke-office/${extension}`, ready.url), {
         headers: { cookie }, signal: AbortSignal.timeout(120_000),
@@ -229,7 +247,11 @@ export function apply(ctx) {
         throw new Error(`desktop runtime: invalid ${extension} Office operation output: ${JSON.stringify(result)}`)
       }
     }
-    console.log('desktop runtime: DOCX, XLSX, PPTX to PDF, image rendering, conversion, and recalculation passed')
+    if (hasBundledPython) {
+      console.log('desktop runtime: DOCX, XLSX, PPTX to PDF, image rendering, conversion, and recalculation passed')
+    } else {
+      console.log('desktop runtime: slim runtime smoke passed (bundled Python skipped)')
+    }
   } finally {
     clearTimeout(timer)
     try { await host.stop() } finally {

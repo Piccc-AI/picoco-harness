@@ -1,0 +1,33 @@
+{
+  "name": "@picoco/dsh-profile",
+  "version": "0.1.0",
+  "description": "Top-level Cordis bundle patch for Picoco Harness: mounts @picoco/* suite, sets 8折 DeepSeek default, and disables upstream telemetry & official login nag.",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "package.json"
+  ],
+  "dependencies": {
+    "@picoco/dsh-account": "workspace:*",
+    "@picoco/dsh-llm": "workspace:*",
+    "@picoco/dsh-web-tools": "workspace:*",
+    "@picoco/dsh-studio": "workspace:*"
+  }
+}

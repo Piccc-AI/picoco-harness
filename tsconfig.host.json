@@ -459,6 +459,11 @@
     { "path": "./apps/plugin-market-generator" },
     { "path": "./packages/shared-texture/shared-texture/tsconfig.host.json" },
     { "path": "./apps/desktop-host" },
-    { "path": "./apps/desktop/tsconfig.host.json" }
+    { "path": "./apps/desktop/tsconfig.host.json" },
+    { "path": "./packages/picoco/account" },
+    { "path": "./packages/picoco/llm" },
+    { "path": "./packages/picoco/web-tools" },
+    { "path": "./packages/picoco/studio" },
+    { "path": "./packages/picoco/profile" }
   ]
 }
