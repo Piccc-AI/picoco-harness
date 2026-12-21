@@ -44,6 +44,18 @@ describe('@picoco/dsh-profile', () => {
       'ui-settings-account',
       'ui-account-notifications',
       'ui-brand-official',
+      'deepseek-account',
+      'deepseek-auth',
+      'llm-deepseek',
+      'web-search-deepseek',
+      'web-deepseek-api',
+      'deepseek-chat-import',
+      'session-log-deepseek',
+      'ui-settings-session-log',
+      'plugin-package-inventory-deepseek',
+      'ui-message-feedback',
+      'command-feedback',
+      'message-feedback',
     ]) {
       expect(byId.get(id)?.disabled, `expected ${id} to be disabled`).toBe(true)
     }

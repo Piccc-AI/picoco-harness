@@ -51,7 +51,7 @@ import { pruneCrashReports, RendererConsoleTail, writeCrashReport, type CrashRep
 import { OperationJournal } from './operation-journal.ts'
 import { runOperationReportJob, type OperationReportJobResult } from './operation-report-job.ts'
 import { openWelcomeWindow } from './welcome-window.ts'
-import { WELCOME_IPC, type WelcomeNotice } from './welcome-api.ts'
+import { type WelcomeNotice } from './welcome-api.ts'
 import { connectDesktopWelcome, type DesktopWelcomeBackend } from './welcome-backend.ts'
 import { DesktopUpdateJournal } from './update-journal.ts'
 import { DesktopUpdatePreparationError } from './update-error.ts'
@@ -77,11 +77,14 @@ import { DesktopBackgroundNotice } from './background-notice.ts'
 let focusPrimaryWindow = (): void => {}
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
 let shuttingDown = false
-const picocoHome = process.env.PICOCO_HOME?.trim() || process.env.DSH_HOME?.trim() || join(homedir(), '.picoco-harness')
+const picocoHome = process.env.PICOCO_HOME?.trim() || join(homedir(), '.picoco-harness')
 process.env.PICOCO_HOME = picocoHome
 process.env.DSH_HOME = picocoHome
 process.env.PICOCO_DEEP_LINK_ENABLED = '1'
 app.setName('Picoco Harness')
+if (!process.argv.some(arg => arg.startsWith('--user-data-dir='))) {
+  app.setPath('userData', join(app.getPath('appData'), 'Picoco Harness'))
+}
 if (process.platform === 'win32') app.setAppUserModelId('cn.picccai.picoco-harness')
 let forwardPicocoDeepLink = (_url: string): void => {}
 const pendingPicocoDeepLinks: string[] = process.argv.filter(arg => typeof arg === 'string' && arg.startsWith('picoco://'))
@@ -520,8 +523,6 @@ async function main(): Promise<void> {
     } catch (_error) { /* Analytics cannot interrupt native actions. */ }
   }
   let stopAccount: (() => void) | undefined
-  let openedAttempt: string | undefined
-  let returnedAttempt: string | undefined
   let pendingWelcomeNotice: WelcomeNotice | undefined
   const assertProductSender = (event: IpcMainInvokeEvent): BrowserWindow => {
     assertDesktopSender(event, ['app'])
@@ -592,26 +593,7 @@ async function main(): Promise<void> {
         analyticsEnabled = await welcomeBackend.analyticsEnabled().catch(() => false)
         if (!reportedLaunch) { reportedLaunch = true; void track('desktop_app_launch', {}) }
         stopAccount?.()
-        const accountBackend = welcomeBackend.account
-        stopAccount = accountBackend.watch((state) => {
-          if (quitting) return
-          if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.webContents.send(WELCOME_IPC.state, state)
-          const attempt = state.attempt
-          if (attempt?.phase === 'waiting-browser' && attempt.authorizeUrl !== undefined && openedAttempt !== attempt.id) {
-            openedAttempt = attempt.id
-            void shell.openExternal(platformLoginUrl(attempt.authorizeUrl)).catch(() => undefined)
-          }
-          if ((attempt?.phase === 'failed' || attempt?.phase === 'expired') && returnedAttempt !== attempt.id) {
-            returnedAttempt = attempt.id
-            focusPrimaryWindow()
-          }
-          if (state.status === 'credential-stored' && attempt?.phase === 'succeeded' && welcomeWindow !== undefined) void enterWorkspace({ activate: false }).catch(() => undefined)
-          // Picoco Harness owns sign-in via @picoco/dsh-account; never reopen DeepSeek's welcome window.
-        }, () => {
-          // The stream reconnects; a transport failure does not change account state.
-        }, () => {
-          // Picoco Harness owns sign-in via @picoco/dsh-account; ignore DeepSeek session-expiry redirects.
-        }, (enabled) => { analyticsEnabled = enabled })
+        stopAccount = undefined
       },
       stop: async () => {
         analyticsEnabled = false
@@ -1238,10 +1220,10 @@ async function main(): Promise<void> {
     : '0.1.0'
   app.setAboutPanelOptions({
     applicationName: 'Picoco Harness',
-    applicationVersion: `v${picocoProductVersion} (DSH ${app.getVersion()})`,
+    applicationVersion: `v${picocoProductVersion}`,
     // The release has no separate build number; omit Electron's bundle version.
     version: '',
-    copyright: 'Built on DeepSeek Harness, compatible with DSH plugins.',
+    copyright: 'Copyright © 2026 Piccc AI. All rights reserved.',
     iconPath: applicationIconPath,
   })
   // A custom application menu replaces Electron's default menu, so macOS needs
@@ -1590,7 +1572,6 @@ async function main(): Promise<void> {
     focusPrimaryWindow()
   }
   if (app.isPackaged || process.env.DSH_DESKTOP_DEV_APP === '1') {
-    app.setAsDefaultProtocolClient('dsh')
     if (process.defaultApp && process.argv.length >= 2) {
       app.setAsDefaultProtocolClient('picoco', process.execPath, [resolve(process.argv[1] as string)])
     } else {
@@ -1599,8 +1580,8 @@ async function main(): Promise<void> {
   }
   app.on('open-url', (event, url) => {
     event.preventDefault()
-    if (url.startsWith('picoco://')) { forwardPicocoDeepLink(url); return }
-    if (url === 'dsh://open' || url === 'dsh://open/') focusPrimaryWindow()
+    if (url === 'picoco://open' || url === 'picoco://open/') { focusPrimaryWindow(); return }
+    if (url.startsWith('picoco://')) forwardPicocoDeepLink(url)
   })
 
   app.on('activate', (_event, hasVisibleWindows) => {

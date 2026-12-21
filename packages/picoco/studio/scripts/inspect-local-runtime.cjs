@@ -46,8 +46,8 @@ function discover(explicitExecutable) {
   const candidates = [
     explicitExecutable,
     process.env.DSH_DESKTOP_EXE,
-    process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs', 'DeepSeek Harness', 'DeepSeek Harness.exe'),
-    process.env.ProgramFiles && path.join(process.env.ProgramFiles, 'DeepSeek Harness', 'DeepSeek Harness.exe'),
+    process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs', 'Picoco Harness', 'Picoco Harness.exe'),
+    process.env.ProgramFiles && path.join(process.env.ProgramFiles, 'Picoco Harness', 'Picoco Harness.exe'),
   ].filter(Boolean);
 
   for (const candidate of [...new Set(candidates.map((p) => path.resolve(p)))]) {
@@ -69,7 +69,7 @@ function discover(explicitExecutable) {
       harnessHome: path.resolve(process.env.DSH_HOME || path.join(os.homedir(), '.dsh')),
     };
   }
-  throw new Error('Cannot locate DeepSeek Harness Desktop runtime.');
+  throw new Error('Cannot locate Picoco Harness Desktop runtime.');
 }
 
 module.exports = { discover, readAsarFile };

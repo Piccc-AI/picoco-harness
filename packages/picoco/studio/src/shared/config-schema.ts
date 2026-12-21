@@ -2,7 +2,7 @@ import type { PicccPluginConfig, PicccPresetItem } from './types.ts'
 
 export const PICCC_CN_ORIGIN = 'https://picccai.cn'
 export const PICCC_CLIENT_ID = 'dsh-piccc'
-export const PICCC_CLIENT_NAME = 'DeepSeek Harness'
+export const PICCC_CLIENT_NAME = 'Picoco Harness'
 export const PICCC_MAIN_PANEL_ID = 'piccc-studio'
 export const PICCC_RIGHT_TAB_ID = 'piccc-session-media'
 
@@ -185,14 +185,18 @@ export function normalizePluginConfig(raw: unknown): PicccPluginConfig {
     const valid = raw.presets
       .filter((p): p is Record<string, unknown> => isRecord(p) && typeof p.id === 'string' && typeof p.name === 'string')
       .slice(0, 30)
-      .map(p => ({
-        id: String(p.id).slice(0, 64),
-        name: String(p.name).slice(0, 64),
-        category: (p.category === 'video' || p.category === 'audio' || p.category === 'tool' ? p.category : 'image') as PicccPresetItem['category'],
-        ...(typeof p.model === 'string' && p.model.trim() ? { model: p.model.trim() } : {}),
-        params: isRecord(p.params) ? { ...p.params } : {},
-        ...(typeof p.promptPrefix === 'string' && p.promptPrefix ? { promptPrefix: p.promptPrefix.slice(0, 400) } : {}),
-      }))
+      .map((p): PicccPresetItem => {
+        const category: PicccPresetItem['category'] =
+          p.category === 'video' || p.category === 'audio' || p.category === 'tool' ? p.category : 'image'
+        return {
+          id: String(p.id).slice(0, 64),
+          name: String(p.name).slice(0, 64),
+          category,
+          ...(typeof p.model === 'string' && p.model.trim() ? { model: p.model.trim() } : {}),
+          params: isRecord(p.params) ? { ...p.params } : {},
+          ...(typeof p.promptPrefix === 'string' && p.promptPrefix ? { promptPrefix: p.promptPrefix.slice(0, 400) } : {}),
+        }
+      })
     if (valid.length > 0) base.presets = valid
   }
 

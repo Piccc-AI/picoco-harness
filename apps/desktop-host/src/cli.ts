@@ -34,6 +34,9 @@ export async function runDesktopCli(supportDir: string): Promise<void> {
 }
 
 if (import.meta.main) {
+  if (process.env.PICOCO_HOME?.trim()) {
+    process.env.DSH_HOME = process.env.PICOCO_HOME.trim()
+  }
   if (process.platform === 'win32') {
     const { installWindowsCliSignals } = await import('./windows-cli-signals.ts')
     await installWindowsCliSignals()
